@@ -73,8 +73,20 @@ export function subscribeRounds(
   );
 }
 
+function timestampSortValue(ts: unknown): number {
+  if (!ts || typeof ts !== 'object') return 0;
+  const obj = ts as { toMillis?: () => number; seconds?: number; nanoseconds?: number };
+  if (typeof obj.toMillis === 'function') return obj.toMillis();
+  if (typeof obj.seconds === 'number') {
+    return obj.seconds * 1000 + Math.floor((obj.nanoseconds ?? 0) / 1e6);
+  }
+  return 0;
+}
+
 export function subscribeRoundDetails(
   roundId: string,
+  uid: string,
+  isAdminUser: boolean,
   onTickets: (tickets: Ticket[]) => void,
   onWinners: (winners: Winner[]) => void,
   onTransactions: (txs: Transaction[]) => void,
@@ -84,10 +96,25 @@ export function subscribeRoundDetails(
   const winnersPath = `rounds/${roundId}/winners`;
   const txsPath = `rounds/${roundId}/transactions`;
 
+  const ticketsQ = isAdminUser
+    ? query(collection(db, ticketsPath), orderBy('ticketNumber', 'asc'), limit(5000))
+    : query(collection(db, ticketsPath), where('ownerId', '==', uid), limit(5000));
+
+  const winnersQ = isAdminUser
+    ? query(collection(db, winnersPath), orderBy('rank', 'asc'), limit(50))
+    : query(collection(db, winnersPath), where('ownerId', '==', uid), limit(50));
+
+  const txsQ = isAdminUser
+    ? query(collection(db, txsPath), orderBy('createdAt', 'desc'), limit(5000))
+    : query(collection(db, txsPath), where('ownerId', '==', uid), limit(5000));
+
   const unsubTickets = onSnapshot(
-    query(collection(db, ticketsPath), orderBy('ticketNumber', 'asc'), limit(5000)),
+    ticketsQ,
     (snap) => {
-      onTickets(snap.docs.map((d) => d.data() as Ticket));
+      const items = snap.docs
+        .map((d) => d.data() as Ticket)
+        .sort((a, b) => a.ticketNumber - b.ticketNumber);
+      onTickets(items);
     },
     (error) => {
       try {
@@ -99,9 +126,12 @@ export function subscribeRoundDetails(
   );
 
   const unsubWinners = onSnapshot(
-    query(collection(db, winnersPath), orderBy('rank', 'asc'), limit(50)),
+    winnersQ,
     (snap) => {
-      onWinners(snap.docs.map((d) => d.data() as Winner));
+      const items = snap.docs
+        .map((d) => d.data() as Winner)
+        .sort((a, b) => a.rank - b.rank);
+      onWinners(items);
     },
     (error) => {
       try {
@@ -113,9 +143,12 @@ export function subscribeRoundDetails(
   );
 
   const unsubTxs = onSnapshot(
-    query(collection(db, txsPath), orderBy('createdAt', 'desc'), limit(500)),
+    txsQ,
     (snap) => {
-      onTransactions(snap.docs.map((d) => d.data() as Transaction));
+      const items = snap.docs
+        .map((d) => d.data() as Transaction)
+        .sort((a, b) => timestampSortValue(b.createdAt) - timestampSortValue(a.createdAt));
+      onTransactions(items);
     },
     (error) => {
       try {

@@ -242,9 +242,16 @@ function LotteryWorkspace({
     return unsub;
   }, [authReady, firebaseUser, pinToken, isAdminUser]);
 
+  const activeRound = useMemo(
+    () => rounds.find((r) => r.id === selectedRoundId) ?? rounds[0] ?? null,
+    [rounds, selectedRoundId]
+  );
+
+  const activeRoundId = activeRound?.id ?? null;
+
   // Subscribe to active round subcollections (tickets, winners, transactions)
   useEffect(() => {
-    if (!authReady || !firebaseUser || !pinToken || !selectedRoundId) {
+    if (!authReady || !firebaseUser || !pinToken || !activeRoundId) {
       setTickets([]);
       setTicketsLoadedRoundId(null);
       setWinners([]);
@@ -252,9 +259,12 @@ function LotteryWorkspace({
       return;
     }
 
-    const roundIdForSub = selectedRoundId;
+    setFirestoreError(null);
+    const roundIdForSub = activeRoundId;
     const unsub = subscribeRoundDetails(
       roundIdForSub,
+      firebaseUser.uid,
+      isAdminUser,
       (list) => {
         setTickets(list);
         setTicketsLoadedRoundId(roundIdForSub);
@@ -264,12 +274,7 @@ function LotteryWorkspace({
       (err) => setFirestoreError(err.message)
     );
     return unsub;
-  }, [authReady, firebaseUser, pinToken, selectedRoundId]);
-
-  const activeRound = useMemo(
-    () => rounds.find((r) => r.id === selectedRoundId) ?? rounds[0] ?? null,
-    [rounds, selectedRoundId]
-  );
+  }, [authReady, firebaseUser, pinToken, activeRoundId, isAdminUser]);
 
   // Automatically ensure the active round has a public mirror so its shareable customer link works immediately
   useEffect(() => {
@@ -359,12 +364,12 @@ function LotteryWorkspace({
   };
 
   const handleDeleteRound = async (roundId: string) => {
-    await deleteRound(roundId, firebaseUser.uid, isAdminUser);
-    setConfirmSidebarDeleteRound(false);
     if (selectedRoundId === roundId) {
       const next = rounds.find((r) => r.id !== roundId);
       setSelectedRoundId(next?.id ?? null);
     }
+    setConfirmSidebarDeleteRound(false);
+    await deleteRound(roundId, firebaseUser.uid, isAdminUser);
   };
 
   const canEditActiveRound = Boolean(
