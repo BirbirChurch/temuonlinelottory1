@@ -1,0 +1,6 @@
+{
+  "name": "ተሙ 100 ሺህ በ100 ብር ሎቶሪ",
+  "description": "የሎቶሪ ዕጣ ማስተዳደሪያ፣ ተሳታፊ መመዝገቢያ፣ ቀሪ ክፍያ፣ ቦነስ፣ ገቢ እና ወጪ፣ እና የዙር ማጠቃለያ ሪፖርት መቆጣጠሪያ ዳሽቦርድ።",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

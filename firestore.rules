@@ -1,0 +1,594 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'gelatyadesta8@gmail.com'
+      );
+    }
+
+    function isRoundOwner(roundId) {
+      return exists(/databases/$(database)/documents/rounds/$(roundId)) &&
+        get(/databases/$(database)/documents/rounds/$(roundId)).data.ownerId == request.auth.uid;
+    }
+
+    function isRoundOpen(roundId) {
+      return exists(/databases/$(database)/documents/rounds/$(roundId)) &&
+        get(/databases/$(database)/documents/rounds/$(roundId)).data.status != 'closed';
+    }
+
+    function isPublicRoundOwner(roundId) {
+      return exists(/databases/$(database)/documents/publicRounds/$(roundId)) &&
+        get(/databases/$(database)/documents/publicRounds/$(roundId)).data.ownerId == request.auth.uid;
+    }
+
+    function isPublicRoundActive(roundId) {
+      return exists(/databases/$(database)/documents/publicRounds/$(roundId)) &&
+        get(/databases/$(database)/documents/publicRounds/$(roundId)).data.status == 'active';
+    }
+
+    // Entity validation helpers (Anti-Update-Gap)
+    function isValidRound(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'roundNumber', 'totalSlots',
+          'ticketPrice', 'grandPrize', 'winnerCount', 'status',
+          'ethDateCreated', 'ethTimeCreated', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'roundNumber', 'startNumber', 'totalSlots',
+          'ticketPrice', 'grandPrize', 'winnerCount', 'status',
+          'ethDateCreated', 'ethTimeCreated', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 10000 &&
+        (!('startNumber' in data) || (data.startNumber is int && data.startNumber >= 1 && data.startNumber <= 100000)) &&
+        data.totalSlots is int && data.totalSlots >= 5 && data.totalSlots <= 5000 &&
+        data.ticketPrice is number && data.ticketPrice >= 1 && data.ticketPrice <= 1000000 &&
+        data.grandPrize is number && data.grandPrize >= 0 && data.grandPrize <= 100000000 &&
+        data.winnerCount is int && data.winnerCount >= 1 && data.winnerCount <= 50 &&
+        data.status in ['active', 'drawn', 'closed'] &&
+        data.ethDateCreated is string && data.ethDateCreated.size() >= 1 && data.ethDateCreated.size() <= 80 &&
+        data.ethTimeCreated is string && data.ethTimeCreated.size() >= 1 && data.ethTimeCreated.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTicket(data, roundId) {
+      return data.keys().hasAll([
+          'ticketNumber', 'roundId', 'ownerId', 'buyerName', 'buyerPhone',
+          'ticketPrice', 'paidAmount', 'remainingAmount', 'bonusAmount',
+          'bonusNote', 'paymentStatus', 'notes', 'ethDate', 'ethTime',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ticketNumber', 'roundId', 'ownerId', 'buyerName', 'buyerPhone',
+          'ticketPrice', 'paidAmount', 'remainingAmount', 'bonusAmount',
+          'bonusNote', 'paymentStatus', 'notes', 'ethDate', 'ethTime',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ticketNumber is int && data.ticketNumber >= 1 && data.ticketNumber <= 100000 &&
+        data.roundId is string && data.roundId == roundId && isValidId(data.roundId) &&
+        isValidId(data.ownerId) &&
+        data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 100 &&
+        data.buyerPhone is string && data.buyerPhone.size() >= 4 && data.buyerPhone.size() <= 30 &&
+        data.ticketPrice is number && data.ticketPrice >= 1 && data.ticketPrice <= 1000000 &&
+        data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.ticketPrice &&
+        data.remainingAmount is number && data.remainingAmount >= 0 && data.remainingAmount <= data.ticketPrice &&
+        data.bonusAmount is number && data.bonusAmount >= 0 && data.bonusAmount <= 1000000 &&
+        data.bonusNote is string && data.bonusNote.size() <= 200 &&
+        data.paymentStatus in ['paid', 'partial', 'reserved'] &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.ethDate is string && data.ethDate.size() >= 1 && data.ethDate.size() <= 80 &&
+        data.ethTime is string && data.ethTime.size() >= 1 && data.ethTime.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWinner(data, roundId) {
+      return data.keys().hasAll([
+          'id', 'roundId', 'ownerId', 'rank', 'ticketNumber',
+          'winnerName', 'winnerPhone', 'prizeAmount', 'bonusAmount',
+          'payoutStatus', 'ethDate', 'ethTime', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roundId', 'ownerId', 'rank', 'ticketNumber',
+          'winnerName', 'winnerPhone', 'prizeAmount', 'bonusAmount',
+          'payoutStatus', 'ethDate', 'ethTime', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.roundId is string && data.roundId == roundId && isValidId(data.roundId) &&
+        isValidId(data.ownerId) &&
+        data.rank is int && data.rank >= 1 && data.rank <= 50 &&
+        data.ticketNumber is int && data.ticketNumber >= 1 && data.ticketNumber <= 100000 &&
+        data.winnerName is string && data.winnerName.size() >= 1 && data.winnerName.size() <= 100 &&
+        data.winnerPhone is string && data.winnerPhone.size() <= 30 &&
+        data.prizeAmount is number && data.prizeAmount >= 0 && data.prizeAmount <= 100000000 &&
+        data.bonusAmount is number && data.bonusAmount >= 0 && data.bonusAmount <= 10000000 &&
+        data.payoutStatus in ['pending', 'paid'] &&
+        data.ethDate is string && data.ethDate.size() >= 1 && data.ethDate.size() <= 80 &&
+        data.ethTime is string && data.ethTime.size() >= 1 && data.ethTime.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, roundId) {
+      return data.keys().hasAll([
+          'id', 'roundId', 'ownerId', 'type', 'category',
+          'description', 'amount', 'ticketNumber', 'ethDate',
+          'ethTime', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roundId', 'ownerId', 'type', 'category',
+          'description', 'amount', 'ticketNumber', 'ethDate',
+          'ethTime', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.roundId is string && data.roundId == roundId && isValidId(data.roundId) &&
+        isValidId(data.ownerId) &&
+        data.type in ['income', 'expense'] &&
+        data.category in [
+          'ticket_sale', 'balance_payment', 'other_income',
+          'prize_payout', 'bonus', 'operational_expense', 'commission'
+        ] &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 200 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        data.ticketNumber is int && data.ticketNumber >= 0 && data.ticketNumber <= 100000 &&
+        data.ethDate is string && data.ethDate.size() >= 1 && data.ethDate.size() <= 80 &&
+        data.ethTime is string && data.ethTime.size() >= 1 && data.ethTime.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPinConfig(data) {
+      return data.keys().hasAll(['pinHash', 'updatedAt']) &&
+        data.keys().hasOnly(['pinHash', 'updatedAt']) &&
+        data.pinHash is string &&
+        data.pinHash.size() == 64 &&
+        data.pinHash.matches('^[a-f0-9]{64}$') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicRound(data) {
+      return data.keys().hasAll([
+          'roundId', 'ownerId', 'title', 'roundNumber', 'startNumber',
+          'totalSlots', 'ticketPrice', 'grandPrize', 'winnerCount',
+          'status', 'bankAccounts', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'roundId', 'ownerId', 'title', 'roundNumber', 'startNumber',
+          'totalSlots', 'ticketPrice', 'grandPrize', 'winnerCount',
+          'status', 'bankAccounts', 'updatedAt'
+        ]) &&
+        isValidId(data.roundId) &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 10000 &&
+        data.startNumber is int && data.startNumber >= 1 && data.startNumber <= 100000 &&
+        data.totalSlots is int && data.totalSlots >= 5 && data.totalSlots <= 5000 &&
+        data.ticketPrice is number && data.ticketPrice >= 1 && data.ticketPrice <= 1000000 &&
+        data.grandPrize is number && data.grandPrize >= 0 && data.grandPrize <= 100000000 &&
+        data.winnerCount is int && data.winnerCount >= 1 && data.winnerCount <= 50 &&
+        data.status in ['active', 'drawn', 'closed'] &&
+        data.bankAccounts is list &&
+        data.bankAccounts.size() <= 25 &&
+        (data.bankAccounts.size() == 0 || data.bankAccounts[0] is map) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicSlot(data, roundId) {
+      return data.keys().hasAll(['ticketNumber', 'roundId', 'status', 'updatedAt']) &&
+        data.keys().hasOnly(['ticketNumber', 'roundId', 'status', 'orderId', 'customerUid', 'updatedAt']) &&
+        data.ticketNumber is int && data.ticketNumber >= 1 && data.ticketNumber <= 100000 &&
+        data.roundId is string && data.roundId == roundId && isValidId(data.roundId) &&
+        data.status in ['taken', 'pending'] &&
+        (!('orderId' in data) || isValidId(data.orderId)) &&
+        (!('customerUid' in data) || isValidId(data.customerUid)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBankOrder(data, roundId) {
+      return data.keys().hasAll([
+          'id', 'roundId', 'ownerId', 'customerUid', 'buyerName', 'buyerPhone',
+          'ticketNumbers', 'ticketCount', 'expectedAmount', 'paidAmount',
+          'bankCode', 'bankName', 'recipientAccountNumber', 'referenceNumber',
+          'note', 'status', 'ethDate', 'ethTime', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'roundId', 'ownerId', 'customerUid', 'buyerName', 'buyerPhone',
+          'ticketNumbers', 'ticketCount', 'expectedAmount', 'paidAmount',
+          'bankCode', 'bankName', 'recipientAccountNumber', 'referenceNumber',
+          'note', 'status', 'ethDate', 'ethTime', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.roundId is string && data.roundId == roundId && isValidId(data.roundId) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.customerUid) &&
+        data.buyerName is string && data.buyerName.size() >= 1 && data.buyerName.size() <= 100 &&
+        data.buyerPhone is string && data.buyerPhone.size() >= 4 && data.buyerPhone.size() <= 30 &&
+        data.ticketNumbers is list &&
+        data.ticketNumbers.size() >= 1 &&
+        data.ticketNumbers.size() <= 50 &&
+        data.ticketNumbers[0] is int &&
+        data.ticketCount is int && data.ticketCount == data.ticketNumbers.size() &&
+        data.expectedAmount is number && data.expectedAmount >= 1 && data.expectedAmount <= 100000000 &&
+        data.paidAmount is number && data.paidAmount >= 1 && data.paidAmount <= 100000000 &&
+        data.bankCode is string && data.bankCode.size() >= 1 && data.bankCode.size() <= 32 &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 100 &&
+        data.recipientAccountNumber is string && data.recipientAccountNumber.size() <= 60 &&
+        data.referenceNumber is string && data.referenceNumber.size() >= 2 && data.referenceNumber.size() <= 80 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.status in ['pending', 'verified', 'rejected'] &&
+        data.ethDate is string && data.ethDate.size() >= 1 && data.ethDate.size() <= 80 &&
+        data.ethTime is string && data.ethTime.size() >= 1 && data.ethTime.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Trusted Admin Collection (read-own only, write-locked)
+    match /admins/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid) && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // Private Operator Config (PIN hash synced in Firebase)
+    match /operators/{uid}/config/{docId} {
+      allow get: if isSignedIn() && isValidId(uid) && isValidId(docId) && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if isSignedIn() &&
+        isValidId(uid) &&
+        isValidId(docId) &&
+        docId == 'pin' &&
+        request.auth.uid == uid &&
+        isValidPinConfig(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if isSignedIn();
+      allow list, write: if false;
+    }
+
+    // Public Non-PII Round Showcase + Bank Accounts + Customer Bank Orders
+    match /publicRounds/{roundId} {
+      allow get: if isSignedIn() && isValidId(roundId);
+      allow list: if isSignedIn() && (
+        resource.data.status == 'active' ||
+        resource.data.ownerId == request.auth.uid ||
+        isAdmin()
+      );
+
+      allow create: if isSignedIn() &&
+        isValidId(roundId) &&
+        isValidPublicRound(incoming()) &&
+        incoming().roundId == roundId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(roundId) &&
+        isValidPublicRound(incoming()) &&
+        incoming().roundId == existing().roundId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || existing().ownerId == request.auth.uid);
+
+      allow delete: if isSignedIn() && isValidId(roundId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /slots/{slotId} {
+        allow list: if isSignedIn() && resource.data.roundId == roundId;
+        allow get: if isSignedIn() && isValidId(roundId) && isValidId(slotId);
+
+        allow create: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(slotId) &&
+          isValidPublicSlot(incoming(), roundId) &&
+          slotId == string(incoming().ticketNumber) &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            isPublicRoundOwner(roundId) ||
+            (
+              incoming().status == 'pending' &&
+              incoming().customerUid == request.auth.uid &&
+              'orderId' in incoming() &&
+              isValidId(incoming().orderId) &&
+              isPublicRoundActive(roundId) &&
+              existsAfter(/databases/$(database)/documents/publicRounds/$(roundId)/bankOrders/$(incoming().orderId))
+            )
+          );
+
+        allow update: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(slotId) &&
+          isValidPublicSlot(incoming(), roundId) &&
+          incoming().ticketNumber == existing().ticketNumber &&
+          incoming().roundId == existing().roundId &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || isPublicRoundOwner(roundId));
+
+        allow delete: if isSignedIn() && isValidId(roundId) && isValidId(slotId) && (
+          isAdmin() || isPublicRoundOwner(roundId)
+        );
+      }
+
+      match /bankOrders/{orderId} {
+        allow list: if isSignedIn() && (
+          isAdmin() ||
+          (resource.data.ownerId == request.auth.uid && isPublicRoundOwner(roundId)) ||
+          resource.data.customerUid == request.auth.uid
+        );
+        allow get: if isSignedIn() && isValidId(roundId) && isValidId(orderId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isPublicRoundOwner(roundId)) ||
+          existing().customerUid == request.auth.uid
+        );
+
+        allow create: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(orderId) &&
+          isValidBankOrder(incoming(), roundId) &&
+          incoming().id == orderId &&
+          incoming().customerUid == request.auth.uid &&
+          incoming().status == 'pending' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          isPublicRoundActive(roundId) &&
+          incoming().ownerId == get(/databases/$(database)/documents/publicRounds/$(roundId)).data.ownerId;
+
+        allow update: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(orderId) &&
+          isValidBankOrder(incoming(), roundId) &&
+          incoming().id == existing().id &&
+          incoming().roundId == existing().roundId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().customerUid == existing().customerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isPublicRoundOwner(roundId) &&
+              existing().status == 'pending' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(roundId) && isValidId(orderId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isPublicRoundOwner(roundId))
+        );
+      }
+    }
+
+    // Top-level Lottery Rounds
+    match /rounds/{roundId} {
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(roundId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isValidId(roundId) &&
+        isValidRound(incoming()) &&
+        incoming().id == roundId &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isValidId(roundId) &&
+        isValidRound(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().roundNumber == existing().roundNumber &&
+        incoming().ethDateCreated == existing().ethDateCreated &&
+        incoming().ethTimeCreated == existing().ethTimeCreated &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status != 'closed' &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'startNumber', 'totalSlots', 'ticketPrice', 'grandPrize', 'winnerCount', 'updatedAt'
+              ]) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(roundId) && (existing().ownerId == request.auth.uid || isAdmin());
+
+      match /tickets/{ticketId} {
+        allow list: if isSignedIn() && (
+          isAdmin() ||
+          (resource.data.ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+        allow get: if isSignedIn() && isValidId(roundId) && isValidId(ticketId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+
+        allow create: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(ticketId) &&
+          isValidTicket(incoming(), roundId) &&
+          ticketId == string(incoming().ticketNumber) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isRoundOwner(roundId) && isRoundOpen(roundId)));
+
+        allow update: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(ticketId) &&
+          isValidTicket(incoming(), roundId) &&
+          incoming().ticketNumber == existing().ticketNumber &&
+          incoming().roundId == existing().roundId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().ticketPrice == existing().ticketPrice &&
+          incoming().ethDate == existing().ethDate &&
+          incoming().ethTime == existing().ethTime &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isRoundOwner(roundId) &&
+              isRoundOpen(roundId) &&
+              (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'paidAmount', 'remainingAmount', 'paymentStatus', 'updatedAt'
+                ]) ||
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'buyerName', 'buyerPhone', 'paidAmount', 'remainingAmount',
+                  'paymentStatus', 'bonusAmount', 'bonusNote', 'notes', 'updatedAt'
+                ])
+              )
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(roundId) && isValidId(ticketId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+      }
+
+      match /winners/{winnerId} {
+        allow list: if isSignedIn() && (
+          isAdmin() ||
+          (resource.data.ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+        allow get: if isSignedIn() && isValidId(roundId) && isValidId(winnerId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+
+        allow create: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(winnerId) &&
+          isValidWinner(incoming(), roundId) &&
+          incoming().id == winnerId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || (isRoundOwner(roundId) && isRoundOpen(roundId)));
+
+        allow update: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(winnerId) &&
+          isValidWinner(incoming(), roundId) &&
+          incoming().id == existing().id &&
+          incoming().roundId == existing().roundId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().ethDate == existing().ethDate &&
+          incoming().ethTime == existing().ethTime &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isRoundOwner(roundId) &&
+              isRoundOpen(roundId) &&
+              existing().payoutStatus != 'paid' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'rank', 'ticketNumber', 'winnerName', 'winnerPhone',
+                'prizeAmount', 'bonusAmount', 'payoutStatus', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(roundId) && isValidId(winnerId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+      }
+
+      match /transactions/{txId} {
+        allow list: if isSignedIn() && (
+          isAdmin() ||
+          (resource.data.ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+        allow get: if isSignedIn() && isValidId(roundId) && isValidId(txId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+
+        allow create: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(txId) &&
+          isValidTransaction(incoming(), roundId) &&
+          incoming().id == txId &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (isAdmin() || isRoundOwner(roundId));
+
+        allow update: if isSignedIn() &&
+          isValidId(roundId) &&
+          isValidId(txId) &&
+          isValidTransaction(incoming(), roundId) &&
+          incoming().id == existing().id &&
+          incoming().roundId == existing().roundId &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().ethDate == existing().ethDate &&
+          incoming().ethTime == existing().ethTime &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              existing().ownerId == request.auth.uid &&
+              isRoundOwner(roundId) &&
+              isRoundOpen(roundId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'type', 'category', 'description', 'amount', 'ticketNumber', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isSignedIn() && isValidId(roundId) && isValidId(txId) && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && isRoundOwner(roundId))
+        );
+      }
+    }
+  }
+}

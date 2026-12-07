@@ -1,0 +1,537 @@
+{
+  "entities": {
+    "LotteryRound": {
+      "title": "LotteryRound",
+      "description": "A lottery round configuration and summary state for Temu 100k Birr Lottery.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique identifier for the lottery round."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the operator who owns this round."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display title of the lottery round."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Sequential round number."
+        },
+        "startNumber": {
+          "type": "integer",
+          "description": "Starting lottery number for this round (default 1)."
+        },
+        "totalSlots": {
+          "type": "integer",
+          "description": "Total number of lottery ticket slots configured for this round."
+        },
+        "ticketPrice": {
+          "type": "number",
+          "description": "Price per lottery ticket in Ethiopian Birr (default 100)."
+        },
+        "grandPrize": {
+          "type": "number",
+          "description": "Main prize pool in Ethiopian Birr (default 100000)."
+        },
+        "winnerCount": {
+          "type": "integer",
+          "description": "Configured number of winning slots for this round."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "drawn", "closed"],
+          "description": "Current lifecycle status of the round."
+        },
+        "ethDateCreated": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Formatted Ethiopian Calendar date when the round was created."
+        },
+        "ethTimeCreated": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Formatted Ethiopian time when the round was created."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "title",
+        "roundNumber",
+        "totalSlots",
+        "ticketPrice",
+        "grandPrize",
+        "winnerCount",
+        "status",
+        "ethDateCreated",
+        "ethTimeCreated",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Ticket": {
+      "title": "Ticket",
+      "description": "A registered lottery ticket assigned to a participant for a specific number slot.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": {
+          "type": "integer",
+          "description": "Selected lottery number slot (1 to totalSlots)."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent lottery round ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner operator UID."
+        },
+        "buyerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Participant full name."
+        },
+        "buyerPhone": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 30,
+          "description": "Participant phone number."
+        },
+        "ticketPrice": {
+          "type": "number",
+          "description": "Ticket price at time of registration."
+        },
+        "paidAmount": {
+          "type": "number",
+          "description": "Amount paid so far in Birr."
+        },
+        "remainingAmount": {
+          "type": "number",
+          "description": "Unpaid remaining balance in Birr."
+        },
+        "bonusAmount": {
+          "type": "number",
+          "description": "Discretionary bonus awarded in Birr."
+        },
+        "bonusNote": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Reason or note for discretionary bonus."
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["paid", "partial", "reserved"],
+          "description": "Payment completion state."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional operator notes."
+        },
+        "ethDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Ethiopian Calendar date of registration."
+        },
+        "ethTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Ethiopian time of registration."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "ticketNumber",
+        "roundId",
+        "ownerId",
+        "buyerName",
+        "buyerPhone",
+        "ticketPrice",
+        "paidAmount",
+        "remainingAmount",
+        "bonusAmount",
+        "bonusNote",
+        "paymentStatus",
+        "notes",
+        "ethDate",
+        "ethTime",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Winner": {
+      "title": "Winner",
+      "description": "A registered lottery winner for a round.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Winner record ID."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent lottery round ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner operator UID."
+        },
+        "rank": {
+          "type": "integer",
+          "description": "Winner rank position (1st, 2nd, etc.)."
+        },
+        "ticketNumber": {
+          "type": "integer",
+          "description": "Winning ticket number."
+        },
+        "winnerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Winner full name."
+        },
+        "winnerPhone": {
+          "type": "string",
+          "maxLength": 30,
+          "description": "Winner phone number."
+        },
+        "prizeAmount": {
+          "type": "number",
+          "description": "Prize amount awarded in Birr."
+        },
+        "bonusAmount": {
+          "type": "number",
+          "description": "Additional discretionary bonus for winner."
+        },
+        "payoutStatus": {
+          "type": "string",
+          "enum": ["pending", "paid"],
+          "description": "Whether prize has been paid out."
+        },
+        "ethDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Ethiopian Calendar date recorded."
+        },
+        "ethTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Ethiopian time recorded."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "roundId",
+        "ownerId",
+        "rank",
+        "ticketNumber",
+        "winnerName",
+        "winnerPhone",
+        "prizeAmount",
+        "bonusAmount",
+        "payoutStatus",
+        "ethDate",
+        "ethTime",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial income or expense entry for a lottery round.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Transaction record ID."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent lottery round ID."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner operator UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["income", "expense"],
+          "description": "Transaction direction."
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "ticket_sale",
+            "balance_payment",
+            "other_income",
+            "prize_payout",
+            "bonus",
+            "operational_expense",
+            "commission"
+          ],
+          "description": "Ledger classification."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Transaction description in Amharic or English."
+        },
+        "amount": {
+          "type": "number",
+          "description": "Amount in Birr."
+        },
+        "ticketNumber": {
+          "type": "integer",
+          "description": "Associated ticket number (0 if general)."
+        },
+        "ethDate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Ethiopian Calendar date."
+        },
+        "ethTime": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Ethiopian time."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "roundId",
+        "ownerId",
+        "type",
+        "category",
+        "description",
+        "amount",
+        "ticketNumber",
+        "ethDate",
+        "ethTime",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Admin role marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 160
+        }
+      },
+      "required": ["uid", "email"]
+    },
+    "OperatorPinConfig": {
+      "title": "OperatorPinConfig",
+      "description": "Salted SHA-256 hash of the operator's access PIN stored privately per Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "pinHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Lowercase hex SHA-256 hash of the salted PIN."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when PIN was updated."
+        }
+      },
+      "required": ["pinHash", "updatedAt"]
+    },
+    "PublicRound": {
+      "title": "PublicRound",
+      "description": "Non-PII public lottery round showcase and configured Ethiopian bank accounts.",
+      "type": "object",
+      "properties": {
+        "roundId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "roundNumber": { "type": "integer" },
+        "startNumber": { "type": "integer" },
+        "totalSlots": { "type": "integer" },
+        "ticketPrice": { "type": "number" },
+        "grandPrize": { "type": "number" },
+        "winnerCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "drawn", "closed"] },
+        "bankAccounts": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roundId", "ownerId", "title", "roundNumber", "startNumber", "totalSlots", "ticketPrice", "grandPrize", "winnerCount", "status", "bankAccounts", "updatedAt"]
+    },
+    "PublicSlot": {
+      "title": "PublicSlot",
+      "description": "Non-PII slot availability marker for public customer ticket selection.",
+      "type": "object",
+      "properties": {
+        "ticketNumber": { "type": "integer" },
+        "roundId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["taken", "pending"] },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ticketNumber", "roundId", "status", "updatedAt"]
+    },
+    "BankOrder": {
+      "title": "BankOrder",
+      "description": "Customer ticket order and Ethiopian bank payment submission.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roundId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "buyerPhone": { "type": "string", "minLength": 4, "maxLength": 30 },
+        "ticketNumbers": { "type": "array" },
+        "ticketCount": { "type": "integer" },
+        "expectedAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "bankCode": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "recipientAccountNumber": { "type": "string", "maxLength": 60 },
+        "referenceNumber": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "ethDate": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ethTime": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roundId", "ownerId", "customerUid", "buyerName", "buyerPhone", "ticketNumbers", "ticketCount", "expectedAmount", "paidAmount", "bankCode", "bankName", "recipientAccountNumber", "referenceNumber", "note", "status", "ethDate", "ethTime", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/rounds/{roundId}": {
+      "schema": { "$ref": "#/entities/LotteryRound" },
+      "description": "Top-level lottery rounds owned by operators."
+    },
+    "/rounds/{roundId}/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/Ticket" },
+      "description": "Tickets sold or reserved within a lottery round, keyed by ticket number."
+    },
+    "/rounds/{roundId}/winners/{winnerId}": {
+      "schema": { "$ref": "#/entities/Winner" },
+      "description": "Winning records registered for a lottery round."
+    },
+    "/rounds/{roundId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Income and expense ledger entries for a lottery round."
+    },
+    "/publicRounds/{roundId}": {
+      "schema": { "$ref": "#/entities/PublicRound" },
+      "description": "Non-PII public round configuration and active bank accounts for customer link access."
+    },
+    "/publicRounds/{roundId}/slots/{slotId}": {
+      "schema": { "$ref": "#/entities/PublicSlot" },
+      "description": "Public slot availability status (taken or pending bank payment) without PII."
+    },
+    "/publicRounds/{roundId}/bankOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/BankOrder" },
+      "description": "Customer-submitted bank transfer orders awaiting or verified by operator."
+    },
+    "/operators/{uid}/config/{docId}": {
+      "schema": { "$ref": "#/entities/OperatorPinConfig" },
+      "description": "Private operator PIN configuration document."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted administrator lookup collection."
+    }
+  }
+}
